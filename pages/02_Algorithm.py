@@ -4,7 +4,14 @@
 # Desc: A program to hold the front-end logic using StreamLit
 
 # IMPORTS
+import sys
+from pathlib import Path
 import streamlit as st
+
+# Import files in src/
+sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
+
+from app_data import load_model
 
 # Title
 st.title("Book Recommender Using Algorithm")
@@ -13,11 +20,13 @@ st.title("Book Recommender Using Algorithm")
 st.write("Don't see your favorite book listed? Try our filtered search to look for a new book instead!")
 st.caption("Due to a limited number of books in the dataset, your favorite one might not be included. Sorry!")
 
-# TODO: load model
+# Load model
+books, tfidf_matrix, embeddings, options = load_model()
 
 # Search for books in database
 picked = st.multiselect(
     "Search for your favorite books",
+    options=list(options),
     max_selections=10,
     placeholder="Start typing..."
 )

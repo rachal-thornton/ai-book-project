@@ -30,7 +30,7 @@ def load_model():
     # Options for search box
     popularity = pd.to_numeric(books["numratings"], errors="coerce").fillna(0)
     order = popularity.sort_values(ascending=False).index
-    labels = books["titles"] + " — " + books["author"]
+    labels = books["title"] + " — " + books["author"]
     options = dict(zip(labels.loc[order], (int(i) for i in order)))
 
     return books, tfidf_matrix, embeddings, options
