@@ -88,6 +88,12 @@ def train_recommender(books):
     # Copy books data to avoid altering original
     books = books.copy()
 
+    # Score how well-liked each book is
+    books["quality"] = book_quality(books)
+
+    # Keep original genre list for filtering
+    books["genre_list"] = books["genres"]
+
     # Convert genre lists into plain text
     books["genres"] = books["genres"].apply(
         lambda x: " ".join(x) if isinstance(x, list) else str(x)
@@ -113,6 +119,30 @@ def train_recommender(books):
     tfidf_matrix = vectorizer.fit_transform(books["combined_meta"])
 
     return books, vectorizer, tfidf_matrix
+
+def find_fav_indicies(fav_titles, books):
+    '''Find the row in the dataset of each favorite title from the user.'''
+    # Normalize titles in dataset
+    normalized_titles = books["title"].fillna("").str.casefold().to_numpy()
+
+    # Choose book with higher number of ratings if book shares a title
+    if "numratings" in books:
+        popularity = pd.to_numeric(books["numratings"], errors="coerce").fillna(0).to_numpy()
+    else:
+        popularity = np.zeros(len(books))
+
+    fav_indicies = []
+    found = []
+
+    for position, title in enumerate(fav_titles):
+        if isinstance(title, str) and title.strip():
+            matches = np.flatnonzero(normalized_titles == title.strip().casefold())
+        
+        if len(matches):
+            fav_indicies.append(int(matches[np.argmax(popularity[matches])]))
+            found.append(position)
+
+    return fav_indicies, found
 
 def recommend_books(
     fav_titles,         # User-entered favorite books
