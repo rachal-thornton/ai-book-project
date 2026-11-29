@@ -5,3 +5,4 @@ scipy
 streamlit 
 joblib 
 matplotlib
+sentence-transformers
