@@ -224,3 +224,6 @@ __marimo__/
 
 # Ignore csv files
 *.csv
+
+# Ignore .npz
+*.npz
