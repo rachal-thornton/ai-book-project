@@ -10,7 +10,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import linear_kernel
 
 # CONSTANTS
-# Percentage of how important each attribute is to recommending a book
+# Percentage of how important each attribute is to recommending a book-- must equal 1.0
 DEFAULT_WEIGHTS = {
     "bayesian": 0.4,     # Bayesian rating-- will prevent books with high-score reviews but low number of reviewers from dominating ranking 
     "liked": 0.3,        # Liked percentage
@@ -33,7 +33,7 @@ def five_star_rate(ratingsbystars):
             return np_stars[0] / np_stars.sum()
         else: 
             # Return null if something is wrong with the stars array or number of ratings
-            np.nan
+            return np.nan
     except (TypeError, ValueError):
         return np.nan
 
@@ -45,10 +45,10 @@ def book_quality(books, weights=None):
 
     # Bayesian rating
     if "rating" in books and "numratings" in books:
-        rating = pd.to_numeric(books["ratings"], errors="coerce").astype("float64") # Average rating for the book
+        rating = pd.to_numeric(books["rating"], errors="coerce").astype("float64") # Average rating for the book
         num_ratings = pd.to_numeric(books["numratings"], errors="coerce").astype("float64").fillna(0) # Total number of ratings the book recieved
         avg_rating = rating.mean() # Average book rating across whole dataset
-        median_ratings = max(float(num_ratings()), 1.0) # Median number of ratings across whole dataset
+        median_ratings = max(float(num_ratings.median()), 1.0) # Median number of ratings across whole dataset
 
         # Bayesian calculation-- will prevent books with high-score reviews but low number of reviewers from dominating ranking 
         parts["bayesian"] = (num_ratings / (num_ratings + median_ratings)) * rating.fillna(avg_rating) + (median_ratings / (num_ratings + median_ratings)) * avg_rating 
@@ -77,7 +77,7 @@ def book_quality(books, weights=None):
     total = sum(weights[key] for key in parts)
 
     # Combine measurements into an overall quality score between 0 and 1
-    score = sum(weights[key].rank(pct=True).fillna(0.5) for key in parts) / total
+    score = sum(weights[key] * parts[key].rank(pct=True).fillna(0.5) for key in parts) / total
 
     # Return the quality scores for each book as a NumPy array that cooresponds to the same row as the book
     return score.to_numpy(dtype=float)
