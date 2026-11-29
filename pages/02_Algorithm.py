@@ -1,7 +1,7 @@
 # Author: Rachal Thornton
 # Class: CS445-01 Artificial Intelligence
 # Due: 11/30/26
-# Desc: A program to hold the front-end logic using StreamLit
+# Desc: A program to hold the front-end logic using StreamLit.
 
 # IMPORTS
 import sys
@@ -10,17 +10,17 @@ import streamlit as st
 
 # Import files in src/
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
-
-from app_data import load_model
+from src.app_data import load_model, show_books
+from src.recommender import recommend_from_indices
 
 # Title
 st.title("Book Recommender Using Algorithm")
 
 # Main body
-st.write("Don't see your favorite book listed? Try our filtered search to look for a new book instead!")
+st.write("Don't see your favorite book listed? Try our filtered search instead!")
 st.caption("Due to a limited number of books in the dataset, your favorite one might not be included. Sorry!")
 
-# Load model
+# Load trained model
 books, tfidf_matrix, embeddings, options = load_model()
 
 # Search for books in database
@@ -40,11 +40,28 @@ for label in picked:
 
 # Settings
 with st.expander("Advanced settings"):
-    quality_share = st.slider("How much to prefer user-liked books", 0.0, 0.5, 0.2, 0.05)
-    num_of_recs = st.slider("Number of recommendations", 5, 20, 10)
+    if embeddings is not None:
+        meaning_share = st.slider("Match on exact words (left) or on meaning (right)", 0.0, 1.0, 0.5, 0.1)
+    else:
+        meaning_share = 0.0
+        st.caption("Matching on words only. Run `python src/build_embeddings.py` to also match on meaning.")
 
-# TODO: implement recommend books
-'''if st.button("Recommend books", disabled=not picked):
+    quality_share = st.slider("How much to prefer user-liked books", 0.0, 0.5, 0.2, 0.05)
+    num_of_rec = st.slider("Number of recommendations", 5, 20, 10)
+
+# Recommend books
+if st.button("Recommend books", disabled=not picked):
     with st.spinner("Finding your next reads..."):
-        #recommendations
-        st.subheader("Your recommendations")'''
+        recommendations = recommend_from_indices(
+            [options[label] for label in picked],
+            books,
+            tfidf_matrix,
+            embeddings=embeddings,
+            fav_weights=fav_weights,
+            num_of_rec=num_of_rec,
+            tfidf_share=1 - meaning_share,
+            quality_share=quality_share
+        )
+
+        st.subheader("Your recommendations")
+        show_books(recommendations)
