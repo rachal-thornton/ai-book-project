@@ -6,8 +6,10 @@
 # IMPORTS
 import numpy as np
 import pandas as pd
+from scipy import sparse
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import linear_kernel
+from sklearn.preprocessing import normalize
 
 # CONSTANTS
 # Percentage of how important each attribute is to recommending a book-- must equal 1.0
@@ -120,7 +122,7 @@ def train_recommender(books):
 
     return books, vectorizer, tfidf_matrix
 
-def find_fav_indicies(fav_titles, books):
+def find_fav_indices(fav_titles, books):
     '''Find the row in the dataset of each favorite title from the user.'''
     # Normalize titles in dataset
     normalized_titles = books["title"].fillna("").str.casefold().to_numpy()
@@ -131,7 +133,7 @@ def find_fav_indicies(fav_titles, books):
     else:
         popularity = np.zeros(len(books))
 
-    fav_indicies = []
+    fav_indices = []
     found = []
 
     for position, title in enumerate(fav_titles):
@@ -139,74 +141,108 @@ def find_fav_indicies(fav_titles, books):
             matches = np.flatnonzero(normalized_titles == title.strip().casefold())
         
         if len(matches):
-            fav_indicies.append(int(matches[np.argmax(popularity[matches])]))
+            fav_indices.append(int(matches[np.argmax(popularity[matches])]))
             found.append(position)
 
-    return fav_indicies, found
+    return fav_indices, found
+
+def profile_scores(matrix, fav_indices, fav_weights):
+    """Similarity between every book and the (weighted) average of the favorite books."""
+
+    if sparse.issparse(matrix):
+        # Weighted average of favorite TF-IDF vectors
+        user_profile = normalize(sparse.csr_matrix(fav_weights) @ matrix[fav_indices])
+        return linear_kernel(user_profile, matrix).ravel()
+
+    user_profile = normalize((fav_weights @ matrix[fav_indices]).reshape(1, -1))
+    return matrix @ user_profile.ravel()
+
+def recommend_from_indices(
+    fav_indices,            # Dataset rows of the user's favorite books
+    books,                  # Books dataset
+    tfidf_matrix,           # TF-IDF model
+    embeddings=None,        # Embedding model (None = TF-IDF only)
+    fav_weights=None,       # How much each favorite counts (e.g. star ratings), defaults to equal
+    num_of_rec=10,          # Max number of recommendations defaults to 10
+    tfidf_share=0.5,        # 0-1: how much the hybrid relies on TF-IDF vs embeddings
+    quality_share=0.2,      # 0-1: how much well-liked books are favored over pure similarity
+    pool_size=200           # Only the most similar books are re-ranked by quality
+):
+    """Recommend books from favorite books given as dataset rows."""
+
+    # Weight each favorite (equal by default), scaled so the weights add up to 1
+    if fav_weights is None:
+        fav_weights = np.ones(len(fav_indices))
+    fav_weights = np.asarray(fav_weights, dtype=float)
+    fav_weights = fav_weights / fav_weights.sum()
+
+    # Similarity between the user profile and every book using words (TF-IDF)
+    scores = profile_scores(tfidf_matrix, fav_indices, fav_weights)
+
+    # Mix in similarity of meaning (embeddings) when available
+    if embeddings is not None:
+        emb_scores = profile_scores(embeddings, fav_indices, fav_weights)
+
+        # The two models score on different scales, so standardize before mixing
+        scores = (
+            tfidf_share * (scores - scores.mean()) / (scores.std() + 1e-9)
+            + (1 - tfidf_share) * (emb_scores - emb_scores.mean()) / (emb_scores.std() + 1e-9)
+        )
+
+    # Exclude books the user has already selected as favorites
+    scores = scores.copy()
+    scores[fav_indices] = -np.inf
+
+    # Keep only the most similar books with positive scores as candidates
+    ranked_indices = np.argsort(scores)[::-1][:pool_size]
+    candidates = ranked_indices[scores[ranked_indices] > 0]
+
+    if len(candidates) == 0:
+        return books.iloc[0:0].copy()
+
+    # Scale candidate similarity to 0-1, then blend with how well liked each book is
+    cand_scores = scores[candidates]
+    similarity = (cand_scores - cand_scores.min()) / (cand_scores.max() - cand_scores.min() + 1e-9)
+    quality = books["quality"].to_numpy()[candidates] if "quality" in books else np.zeros(len(candidates))
+    final_scores = (1 - quality_share) * similarity + quality_share * quality
+
+    # Sort candidates from highest to lowest final score and keep the requested number
+    order = np.argsort(final_scores)[::-1][:num_of_rec]
+
+    # Select the recommended books using their indices
+    recommendations = books.iloc[candidates[order]].copy()
+
+    # Include scores for each recommended book
+    recommendations["sim_score"] = cand_scores[order]
+    recommendations["final_score"] = final_scores[order]
+
+    return recommendations
 
 def recommend_books(
     fav_titles,         # User-entered favorite books
     books,              # Books dataset
     tfidf_matrix,       # Model
-    num_of_rec=10       # Max number of recommendations defaults to 10
+    num_of_rec=10,      # Max number of recommendations defaults to 10
+    embeddings=None,    # Optional embedding model for the hybrid
+    fav_weights=None,   # Optional weight for each favorite (same order as fav_titles)
+    tfidf_share=0.5,
+    quality_share=0.2
 ):
     """Recommend books based on user-entered favorite books."""
 
-    # Normalize the titles entered by the user
-    cleaned_titles = []
-    
-    for title in fav_titles:
-        if isinstance(title, str) and title.strip():
-            cleaned_title = title.strip().casefold()
-            cleaned_titles.append(cleaned_title)
-
-    # Normalize the titles in dataset
-    normalized_titles = books["title"].fillna("").str.casefold()
-
     # Find the positions of favorite books in the dataset
-    fav_indices = np.flatnonzero(
-        normalized_titles.isin(cleaned_titles).to_numpy()
-    ).tolist()
+    fav_indices, found = find_fav_indices(fav_titles, books)
 
     # Check if no favorite titles were found in dataset
     if not fav_indices:
         print("No matching favorite books found.")
         return books.iloc[0:0].copy()
 
-    # Create a user profile by averaging the favorite book vectors
-    # TODO: Currently, takes into account all favorite books equally,
-    #       change to allow users to put weight to their favorite books
-    user_profile = np.asarray(
-        tfidf_matrix[fav_indices].mean(axis=0)
+    # Keep the weights of only the favorites that were found
+    if fav_weights is not None:
+        fav_weights = [fav_weights[i] for i in found]
+
+    return recommend_from_indices(
+        fav_indices, books, tfidf_matrix, embeddings=embeddings, fav_weights=fav_weights,
+        num_of_rec=num_of_rec, tfidf_share=tfidf_share, quality_share=quality_share
     )
-
-    # TODO: Currently, just uses the similarity scoring to sort books,
-    #       change to take into account other aspects, such as number of 5 stars, awards, and liked percent
-    
-    # Calculate similarity between the user profile and every book
-    scores = linear_kernel(user_profile, tfidf_matrix).ravel()
-
-    # Exclude books the user has already selected as favorites
-    scores[fav_indices] = -1
-
-    # Sort book positions from highest to lowest similarity
-    ranked_indices = np.argsort(scores)[::-1]
-
-    # Keep only books with positive similarity scores
-    recommended_indices = []
-
-    for idx in ranked_indices:
-        if scores[idx] > 0:
-            recommended_indices.append(idx)
-
-        # Stop if number of recommendations has been met
-        if len(recommended_indices) >= num_of_rec:
-            break
-
-    # Select the recommended books using their indices
-    recommendations = books.iloc[recommended_indices].copy()
-
-    # Include similarity score for each recommended book
-    recommendations["sim_score"] = scores[recommended_indices]
-
-    return recommendations
