@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 from data_processing import clean_books
 from recommender import train_recommender
-from covers import get_covers
+from covers import get_book_covers
 
 # CONSTANTS
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -50,7 +50,7 @@ def show_books(book_list):
         return
 
     # Look up all covers at once
-    covers = get_covers(book_list["isbn"].tolist())
+    covers = get_book_covers(book_list["title"].tolist(), book_list["author"].tolist())
 
     for (_, book), cover in zip(book_list.iterrows(), covers):
         cover_col, text_col = st.columns([1, 4])
