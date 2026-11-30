@@ -5,84 +5,58 @@
 
 # IMPORTS
 from concurrent.futures import ThreadPoolExecutor
-import threading
 import requests
 
 # CONSTANTS
-COVER_URL = "https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false"
+GOOGLE_BOOKS_URL = "https://googleapis.com"
 HEADERS = {"User-Agent": "MetaReads/1.0 (rachal.thornton@go.winona.edu)"}
 
-# Remember lookups already made 
-cache = {}
-cache_lock = threading.Lock()
+def get_book_cover(title=None, author=None):
+    '''Fetch a book's cover from Google's API using title and author,
+    cannot use ISBN since CSV data file is saved with scientific notation.'''
 
-# FUNCTIONS
-def clean_isbn(isbn):
-    """The dataset stores ISBNs as decimal numbers, so turn them into
-    10 or 13 digit Strings. Returns None if the ISBN is missing or looks like a placeholder."""
-
-    # Try to convert decimal ISBN to int ISBN
-    try:
-        isbn = str(int(isbn))
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-    # Leading zeros are lost when stored as a number
-    if len(isbn) == 9:
-        isbn = isbn.zfill(10)
-
-    # Return none if result doesn't look like actual ISBN
-    if len(isbn) == 13 and not isbn.startswith(("978", "979")):
-        return None
-
-    # ISBN either needs to be 10 or 13 in length
-    return isbn if len(isbn) in (10, 13) else None
-
-def get_cover_url(isbn):
-    """Return the cover image URL for a cleaned ISBN, or None if Open Library has no cover."""
-
-    # Return nothing if no ISBN,
-    # Or return the cached image of ISBN if exists
-    if not isbn:
-        print("No ISBN passed in.")
-        return None
-    if isbn in cache:
-        print(f"{isbn} in cache.")
-        return cache[isbn]
-
-    # Insert ISBN into cover url
-    url = COVER_URL.format(isbn=isbn)
-
-    # Try to get cover url result
-    # Response status of 200 means valid request
-    try:
-        with requests.get(url, stream=True, timeout=10, headers=HEADERS) as response:
-            result = url if response.status_code == 200 else None
-    except requests.RequestException:
-        print("Invalid response.")
-        return None
-
-    # Cache result url
-    with cache_lock:
-        cache[isbn] = result
-
-    return result
-
-def get_covers(isbns):
-    """Look up many covers at once (in parallel). Returns a list of URLs or None, in the same order."""
-
-    # Clean ISBNs
-    cleaned = [clean_isbn(isbn) for isbn in isbns]
-    if cleaned:
-        print("Successfully cleaned ISBNs.")
+    # Get book's title and author
+    if title:
+        query = f"intitle:{title}"
+        if author:
+            query += f"inauthor:{author}"
     else:
-        print("No cleaned ISBNs.")
+        return None
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return list(pool.map(get_cover_url, cleaned))
+    # Try to get book cover url
+    try: 
+        # Get request response
+        response = requests.get(
+            GOOGLE_BOOKS_URL, 
+            params={"q": query, "maxResults": 1, "printType": "books"},
+            timeout=5
+            )
 
-# TESTING
-if __name__ == "__main__":
-    isbn=9780680000000.0
-    print(clean_isbn(isbn))
+        # Check for bad response code
+        if response.status_code != 200:
+            return None
+
+        # Get json data and items
+        data = response.json()
+        items = data.get("items", [])
+        if not items:
+            return None
+
+        # Set image link
+        image_links = items[0].get("volumeInfo", {}).get("imageLinks", {})
+        # Prefer thumbnail over smallThumbnail
+        cover_url = image_links.get("thumbnail") or image_links.get("smallThumbnail")
+
+        # Check if cover_url exists
+        if cover_url:
+            # Ensure HTTPS and remove the curled page-edge effect
+            cover_url = cover_url.replace("http://", "https://").replace("&edge=curl", "")
+        return cover_url
     
+    # Handle errors
+    except requests.RequestException:
+        return None
+
+if __name__ == "__main__":
+    url1 = get_book_cover("A Bride Most Begrudging", "Deeanne Gist")
+    print("Test 1 valid:", url1)
