@@ -17,7 +17,7 @@ DEFAULT_WEIGHTS = {
     "bayesian": 0.4,     # Bayesian rating-- will prevent books with high-score reviews but low number of reviewers from dominating ranking 
     "liked": 0.3,        # Liked percentage
     "five_stars": 0.2,   # 5 star rating percentage
-    "awards": 0.1       # Book awards percentage
+    "awards": 0.1        # Book awards percentage
 }
 
 # FUNCTIONS
@@ -27,7 +27,7 @@ def five_star_rate(ratingsbystars):
     ratings in the order of: [5, 4, 3, 2, 1]."""
 
     try:
-        # Convert list of starts into NumPy array
+        # Convert list of stars into NumPy array
         np_stars = np.asarray(ratingsbystars, dtype=float)
 
         if len(np_stars) == 5 and np_stars.sum() > 0:
