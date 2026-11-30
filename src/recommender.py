@@ -202,7 +202,7 @@ def recommend_from_indices(
     num_of_rec=10,          # Max number of recommendations defaults to 10
     tfidf_share=0.5,        # 0-1: how much the hybrid relies on TF-IDF vs embeddings
     quality_share=0.2,      # 0-1: how much well-liked books are favored over pure similarity
-    pool_size=500,          # Only the most similar books are re-ranked by quality
+    pool_size=1000,          # Only the most similar books are re-ranked by quality
     max_per_author=2,       # Max books by the same author in resuls
     max_per_series=1        # Max books from the same series in result
 ):
