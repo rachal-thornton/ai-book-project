@@ -341,7 +341,7 @@ def recommend_from_indices(
     selected_ind = candidates[selected]
 
     # Select the recommended books using their indices
-    recommendations = books.iloc[candidates[selected_ind]].copy()
+    recommendations = books.iloc[selected_ind].copy()
 
     # Include scores for each recommended book
     recommendations["sim_score"] = sim_score[selected_ind]
@@ -388,6 +388,6 @@ def recommend_books(
         quality_share=quality_share,
         max_per_author=max_per_author, 
         max_per_series=max_per_series,
-        diversity_share=diversity_share
+        diversity_share=diversity_share,
         exclude_fav_authors=exclude_fav_authors
     )
