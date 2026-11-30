@@ -60,3 +60,9 @@ def get_covers(isbns):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(get_cover_url, cleaned))
+
+# TESTING
+if __name__ == "__main__":
+    isbn=9780680000000.0
+    print(clean_isbn(isbn))
+    
