@@ -1,7 +1,7 @@
 # Author: Rachal Thornton
 # Class: CS445-01 Artificial Intelligence
 # Due: 11/30/26
-# Desc: A program to look up book cover images from the Open Library Covers API using ISBNs.
+# Desc: A program to look up book cover images from the Google Books API using book title and authors.
 
 # IMPORTS
 from concurrent.futures import ThreadPoolExecutor
@@ -29,10 +29,10 @@ def get_book_cover(title=None, author=None):
         response = requests.get(
             GOOGLE_BOOKS_URL, 
             params={"q": query, "maxResults": 1, "printType": "books"},
-            timeout=5
+            timeout=10
             )
 
-        # Check for bad response code
+        # Check for bad response code (anything that isn't 200)
         if response.status_code != 200:
             return None
 
@@ -57,6 +57,10 @@ def get_book_cover(title=None, author=None):
     except requests.RequestException:
         return None
 
+# TESTING
 if __name__ == "__main__":
     url1 = get_book_cover("A Bride Most Begrudging", "Deeanne Gist")
     print("Test 1 valid:", url1)
+    
+    url2 = get_book_cover("Emma Who Saved My Life", "Wilton Barnhardt")
+    print("Test 2 valid:", url2)
