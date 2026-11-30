@@ -254,7 +254,7 @@ def recommend_from_indices(
 
     # Keep only the most similar books with positive scores as candidates
     ranked_indices = np.argsort(sim_score)[::-1][:pool_size]
-    candidates = ranked_indices[np.isinfinite(sim_score[ranked_indices])]
+    candidates = ranked_indices[np.isfinite(sim_score[ranked_indices])]
 
     if len(candidates) == 0:
         return books.iloc[0:0].copy()
@@ -337,15 +337,15 @@ def recommend_from_indices(
         author_counts[author] = (author_counts.get(author, 0) + 1)
         series_counts[book_series] = (series_counts.get(book_series, 0) + 1)
 
-    # Return selected recommendations
+    # Get oriinal dataset row indices for selected recommendations
     selected_ind = candidates[selected]
 
     # Select the recommended books using their indices
     recommendations = books.iloc[candidates[selected_ind]].copy()
 
     # Include scores for each recommended book
-    recommendations["sim_score"] = cand_scores[selected_ind]
-    recommendations["final_score"] = final_scores[selected_ind]
+    recommendations["sim_score"] = sim_score[selected_ind]
+    recommendations["final_score"] = final_scores[selected]
 
     return recommendations
 
@@ -359,7 +359,9 @@ def recommend_books(
     tfidf_share=0.5,
     quality_share=0.2,
     max_per_author=2,
-    max_per_series=1
+    max_per_series=1,
+    diversity_share=0.35,
+    exclude_fav_authors=True
 ):
     """Recommend books based on user-entered favorite books."""
 
@@ -376,7 +378,16 @@ def recommend_books(
         fav_weights = [fav_weights[i] for i in found]
 
     return recommend_from_indices(
-        fav_indices, books, tfidf_matrix, embeddings=embeddings, fav_weights=fav_weights,
-        num_of_rec=num_of_rec, tfidf_share=tfidf_share, quality_share=quality_share,
-        max_per_author=max_per_author, max_per_series=max_per_series
+        fav_indices, 
+        books, 
+        tfidf_matrix, 
+        embeddings=embeddings, 
+        fav_weights=fav_weights,
+        num_of_rec=num_of_rec, 
+        tfidf_share=tfidf_share, 
+        quality_share=quality_share,
+        max_per_author=max_per_author, 
+        max_per_series=max_per_series,
+        diversity_share=diversity_share
+        exclude_fav_authors=exclude_fav_authors
     )
