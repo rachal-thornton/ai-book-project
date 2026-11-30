@@ -47,6 +47,8 @@ with st.expander("Advanced settings"):
         st.caption("Matching on words only. Run `python src/build_embeddings.py` to also match on meaning.")
 
     quality_share = st.slider("How much to prefer user-liked books", 0.0, 0.5, 0.2, 0.05)
+    max_per_author = st.slider("Max books per author", 1, 5, 2)
+    max_per_series = st.slider("Max books per series", 1, 5, 1)
     num_of_rec = st.slider("Number of recommendations", 5, 20, 10)
 
 # Recommend books
@@ -60,7 +62,9 @@ if st.button("Recommend books", disabled=not picked):
             fav_weights=fav_weights,
             num_of_rec=num_of_rec,
             tfidf_share=1 - meaning_share,
-            quality_share=quality_share
+            quality_share=quality_share,
+            max_per_author=max_per_author,
+            max_per_series=max_per_series
         )
 
         st.subheader("Your recommendations")

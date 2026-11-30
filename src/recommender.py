@@ -101,6 +101,15 @@ def train_recommender(books):
         lambda x: " ".join(x) if isinstance(x, list) else str(x)
     )
 
+    # Keep track of main author and series name to limit repeats
+    books["author_key"] = books["author"].fillna("").astype(str).str.split(",").str[0].str.strip().str.casefold()
+
+    if "series" in books:
+        # Get rid of book number in series
+        books["series_key"] = (books["series"].fillna("").astype(str).str.replace(r"\s*[#(].*$", "", regex=True).str.strip().str.casefold())
+    else:
+        books["series_key"] = ""
+
     # Combine metadata about each book into one field
     books["combined_meta"] = (
         books["title"].fillna("").astype(str) + " " +
@@ -157,6 +166,33 @@ def profile_scores(matrix, fav_indices, fav_weights):
     user_profile = normalize((fav_weights @ matrix[fav_indices]).reshape(1, -1))
     return matrix @ user_profile.ravel()
 
+def limit_repeats(books, rows, max_per_author, max_per_series):
+    '''Return position from ranked dataset rows of positions to keep,
+    skip a book once its author or series has reached max allowed.'''
+
+    authors = books["author_key"].to_numpy()
+    series = books["series_key"].to_numpy()
+    author_counts = {}
+    series_counts = {}
+    kept = []
+
+    # Enumerate through the ranked rows
+    for position, row in enumerate(rows):
+        author = authors[row]
+        book_series = series[row]   # An empty series means the book is not part of one
+
+        # Skip once max cap is hit
+        if max_per_author and author and author_counts.get(author, 0) >= max_per_author:
+            continue
+        if max_per_series and book_series and series_counts.get(book_series, 0) >= max_per_series:
+            continue
+
+        kept.append(position)
+        author_counts[author] = author_counts.get(author, 0) + 1
+        series_counts[book_series] = series_counts.get(book_series, 0) + 1
+
+    return kept
+
 def recommend_from_indices(
     fav_indices,            # Dataset rows of the user's favorite books
     books,                  # Books dataset
@@ -166,7 +202,9 @@ def recommend_from_indices(
     num_of_rec=10,          # Max number of recommendations defaults to 10
     tfidf_share=0.5,        # 0-1: how much the hybrid relies on TF-IDF vs embeddings
     quality_share=0.2,      # 0-1: how much well-liked books are favored over pure similarity
-    pool_size=200           # Only the most similar books are re-ranked by quality
+    pool_size=500,          # Only the most similar books are re-ranked by quality
+    max_per_author=2,       # Max books by the same author in resuls
+    max_per_series=1        # Max books from the same series in result
 ):
     """Recommend books from favorite books given as dataset rows."""
 
@@ -209,6 +247,10 @@ def recommend_from_indices(
     # Sort candidates from highest to lowest final score and keep the requested number
     order = np.argsort(final_scores)[::-1][:num_of_rec]
 
+    # Skip books once an author or series max is hit, keep requested number of books
+    kept = limit_repeats(books, candidates[order], max_per_author, max_per_series)
+    order = order[kept][:num_of_rec]
+
     # Select the recommended books using their indices
     recommendations = books.iloc[candidates[order]].copy()
 
@@ -226,7 +268,9 @@ def recommend_books(
     embeddings=None,    # Optional embedding model for the hybrid
     fav_weights=None,   # Optional weight for each favorite (same order as fav_titles)
     tfidf_share=0.5,
-    quality_share=0.2
+    quality_share=0.2,
+    max_per_author=2,
+    max_per_series=1
 ):
     """Recommend books based on user-entered favorite books."""
 
@@ -244,5 +288,6 @@ def recommend_books(
 
     return recommend_from_indices(
         fav_indices, books, tfidf_matrix, embeddings=embeddings, fav_weights=fav_weights,
-        num_of_rec=num_of_rec, tfidf_share=tfidf_share, quality_share=quality_share
+        num_of_rec=num_of_rec, tfidf_share=tfidf_share, quality_share=quality_share,
+        max_per_author=max_per_author, max_per_series=max_per_series
     )
